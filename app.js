@@ -4,7 +4,10 @@ const app = express();
 app.use(express.json());
 
 app.get("/", (req, res) => {
-  res.send("Hello from my GitHub Actions playground!");
+  res.json({
+    status: "deployed",
+    message: "V2 is now deployed",
+  });
 });
 
 app.get("/health", (req, res) => {
