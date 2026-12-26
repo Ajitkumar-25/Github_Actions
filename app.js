@@ -1,8 +1,15 @@
 const express = require("express");
 const app = express();
+
 app.use(express.json());
 
-app.get("/health", (req, res) => res.json({ status: "ok" }));
+app.get("/", (req, res) => {
+  res.send("Hello from my GitHub Actions playground!");
+});
+
+app.get("/health", (req, res) => {
+  res.json({ status: "ok" });
+});
 
 app.post("/add", (req, res) => {
   const { a, b } = req.body;
