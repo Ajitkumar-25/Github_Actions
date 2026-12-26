@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -30,7 +33,10 @@ jobs:
       - name: Smoke test the real server
         run: |
           npm start &
-          sleep 3
+          for i in $(seq 1 30); do
+            curl --silent --fail http://localhost:5000/health && break
+            sleep 1
+          done
           curl --fail http://localhost:5000/health
 
   docker:
@@ -52,4 +58,7 @@ jobs:
           done
           curl --fail http://localhost:5000/
           curl --fail http://localhost:5000/health
-          docker logs app
+
+      - name: Show container logs
+        if: always()
+        run: docker logs app
