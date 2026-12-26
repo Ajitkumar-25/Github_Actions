@@ -61,4 +61,4 @@ jobs:
 
       - name: Show container logs
         if: always()
-        run: docker logs app
+        run: docker logs app || true
