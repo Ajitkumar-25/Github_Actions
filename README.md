@@ -1,6 +1,7 @@
 # GitHub Actions Playground
 
 ![CI](https://github.com/Ajitkumar-25/Github_Actions/actions/workflows/pipeline.yml/badge.svg)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=Ajitkumar-25_Github_Actions&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=Ajitkumar-25_Github_Actions)
 
 A small Express.js API that I built to learn **CI/CD with GitHub Actions and Docker**.
 The app is intentionally simple so the focus stays on the pipeline.
@@ -26,7 +27,7 @@ merge to main: test → docker → publish → deploy
 
 | Job | What it does |
 |-----|--------------|
-| `test` | Installs deps with `npm ci`, runs ESLint, runs Jest with coverage, smoke-tests the real server |
+| `test` | Installs deps with `npm ci`, runs ESLint, runs Jest with coverage, scans with SonarQube Cloud, smoke-tests the real server |
 | `docker` | Builds the image, runs the container, and curls it |
 | `publish` | Pushes the image to GitHub Container Registry (only on `main`) |
 | `deploy` | Calls Render's deploy hook so the new image goes live |
@@ -70,6 +71,18 @@ create branch → commit → push → open PR → CI runs → green ✓ → merg
 - `package-lock.json` pins exact dependency versions, and it should be committed.
 - `npm ci` installs exactly what the lockfile says, so CI and Docker use the same versions.
 - `cache: npm` in `setup-node` speeds up repeat runs.
+
+### 6. Static analysis with SonarQube Cloud
+- Sonar analyzes code for **bugs, vulnerabilities, security hotspots, code smells and duplication**, and tracks **test coverage** over time. ESLint checks style, CodeQL checks security, and Sonar adds quality trends and a gate.
+- I use **CI-based analysis**, not Automatic Analysis. Automatic Analysis can't read my Jest coverage report, and having both on at once causes a conflict error.
+- `sonar-project.properties` tells Sonar what to analyze and where the coverage file is (`coverage/lcov.info`). Files my tests never load, like `server.js`, are excluded from coverage so they don't count as 0%.
+- The scan step runs **after the tests**, so the coverage report exists when Sonar looks for it.
+- `fetch-depth: 0` downloads the full git history, so Sonar can tell new code from old code.
+- A **quality gate** judges new code, and `sonar.qualitygate.wait=true` makes the pipeline fail if the gate fails.
+- The action is **pinned to a commit SHA**, so it can't change underneath me. Dependabot can still update it.
+- `SONAR_TOKEN` is stored as a GitHub secret in **both** the Actions and Dependabot stores, because Dependabot PRs can't read normal Actions secrets.
+- **Security lesson:** a token visible in a screenshot or chat must be treated as leaked. Revoke it and create a new one.
+- Free tier: public repos are free with no size limit, and private repos are free up to 50k lines of code. Check Sonar's pricing page for current limits.
 
 ---
 
@@ -131,6 +144,7 @@ If any step fails, everything after it is skipped, so a broken version never goe
 - [x] Push image to GitHub Container Registry
 - [x] Deploy automatically to Render
 - [x] Verify an end-to-end change (edit code → merge → see it live)
+- [x] SonarQube Cloud analysis with coverage and quality gate
 
 ## Notes
 Check the **Actions** tab for run history and logs.
