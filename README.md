@@ -1,37 +1,54 @@
 # GitHub Actions Playground
 
-![CI](https://github.com/Ajitkumar-25/Github_Actions/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/Ajitkumar-25/Github_Actions/actions/workflows/pipeline.yml/badge.svg)
 
-A small Express.js API that I built to learn **CI/CD with GitHub Actions**.
+A small Express.js API that I built to learn **CI/CD with GitHub Actions and Docker**.
 The app is intentionally simple so the focus stays on the pipeline.
 
+**Live app:** https://github-actions-playground-latest.onrender.com/
 
 ## The App
 
 | Route | Method | Description |
 |-------|--------|-------------|
-| `/` | GET | Returns a greeting |
+| `/` | GET | Returns deployment info as JSON |
 | `/health` | GET | Returns `{ "status": "ok" }` |
 | `/add` | POST | Adds two numbers: `{ "a": 2, "b": 3 }` returns `{ "result": 5 }` |
 
 `app.js` holds the routes and `server.js` starts the server. They are separate on purpose, so tests can import `app` without starting a real server.
 
+## The Pipeline
+
+```
+pull request:  test → docker
+merge to main: test → docker → publish → deploy
+```
+
+| Job | What it does |
+|-----|--------------|
+| `test` | Installs deps with `npm ci`, runs ESLint, runs Jest with coverage, smoke-tests the real server |
+| `docker` | Builds the image, runs the container, and curls it |
+| `publish` | Pushes the image to GitHub Container Registry (only on `main`) |
+| `deploy` | Calls Render's deploy hook so the new image goes live |
+
+---
 
 ## What I Learned: CI (Continuous Integration)
 
 ### 1. Core concepts
 - **CI** means automatically building and testing code on every change, so problems are caught early.
 - A **workflow** is a YAML file in `.github/workflows/`.
-- A **runner** is a temporary virtual machine that GitHub starts for each run and destroys afterwards. My laptop only edits text, and Node is installed on the runner, not on my machine.
+- A **runner** is a temporary virtual machine that GitHub starts for each run and destroys afterwards. My laptop only edits text. Node and Docker are installed on the runner, not on my machine.
 - A workflow has **triggers** (`on`), **jobs**, and **steps**.
-- **`uses`** runs a prebuilt action (e.g. `actions/checkout@v4`), while **`run`** executes a shell command.
+- **`uses`** runs a prebuilt action (e.g. `actions/checkout@v7`), while **`run`** executes a shell command.
+- `needs:` makes one job wait for another, and `if:` makes a job run only under a condition.
 - YAML is indentation-sensitive. Use spaces, never tabs.
-
 
 ### 2. Code quality and security
 - **ESLint** catches likely bugs and style problems before tests run.
-- **Dependabot** opens PRs for outdated or vulnerable dependencies and actions.
+- **Dependabot** opens PRs for outdated or vulnerable dependencies and actions. A green CI run on its PR is the safety net for merging it.
 - **CodeQL** scans the code for security vulnerabilities (Security tab).
+- **Least privilege:** the workflow defaults to `contents: read`, and only the `publish` job gets `packages: write`.
 
 ### 3. Branch protection and the PR workflow
 - `main` is protected, so direct pushes are blocked.
@@ -44,6 +61,61 @@ The app is intentionally simple so the focus stays on the pipeline.
 create branch → commit → push → open PR → CI runs → green ✓ → merge
 ```
 
+### 4. Reading failed runs
+- **404 on `GET /`:** `Expected: 200 / Received: 404` meant the route wasn't registered.
+- **Docker build failure:** the `>>>` marker in the log points to the failing Dockerfile line. `npm ci` failed because only `package.json` was copied, not `package-lock.json`. The fix was `COPY package*.json ./`.
+- **Code and tests out of sync:** if I change what a route returns, I must update its test too, or CI goes red and nothing deploys.
+
+### 5. Reproducible installs
+- `package-lock.json` pins exact dependency versions, and it should be committed.
+- `npm ci` installs exactly what the lockfile says, so CI and Docker use the same versions.
+- `cache: npm` in `setup-node` speeds up repeat runs.
+
+---
+
+## What I Learned: Docker
+
+```
+Dockerfile ──docker build──► Image ──docker run──► Container
+(recipe)                     (packed box)          (running app)
+```
+
+- **Docker packages the app and everything it needs into one image** that runs the same way on any machine.
+- Key Dockerfile instructions: `FROM`, `WORKDIR`, `COPY`, `RUN`, `ENV`, `EXPOSE`, `CMD`.
+- **Layer caching:** copy `package*.json` and install dependencies *before* copying the code, so Docker reuses the install layer when only code changes.
+- `--omit=dev` keeps Jest and ESLint out of the production image.
+- **`.dockerignore`** keeps `node_modules`, `.git` and test files out of the build.
+- **Port mapping** (`-p 5000:5000`) is what makes a container reachable from outside. Without it the app runs but nothing can connect.
+- Useful commands: `docker build`, `docker images`, `docker run`, `docker ps`, `docker logs`, `docker stop`, `docker rm`.
+- I practised these by hand in **GitHub Codespaces** (free for personal accounts, with limited monthly hours), then automated the same steps in CI.
+
+---
+
+## What I Learned: CD (Continuous Delivery / Deployment)
+
+### 1. Container registry
+- A **registry** is storage for images, like GitHub is storage for code. I use **GitHub Container Registry (ghcr.io)**.
+- Each image gets two tags:
+  - `latest`, the moving "newest" label.
+  - The **commit SHA**, a permanent label that makes rollbacks possible.
+- Registry image names must be **lowercase**.
+- The package must be **public** for Render to pull it without credentials.
+- Login in the workflow uses the automatic `GITHUB_TOKEN`, so there is no password to manage.
+
+### 2. Deploying to Render
+- Render runs the image from ghcr.io as an **image-backed web service**.
+- Image-backed services do **not** redeploy automatically when a new image is pushed, so the workflow calls Render's **deploy hook** (a secret URL) after `publish`.
+- The hook URL is stored as a **GitHub secret** (`RENDER_DEPLOY_HOOK`), never in the repo, and passed to the step through `env:`.
+- `deploy` depends on `publish`, which only runs on `main`, so pull requests never go live.
+- Free Render services can go to sleep when idle, so the first request after a pause can be slow.
+
+### 3. The full loop
+```
+merge PR → tests pass → image built and checked → image pushed → Render notified → new version live
+```
+If any step fails, everything after it is skipped, so a broken version never goes live.
+
+---
 
 ## Roadmap
 
@@ -54,7 +126,11 @@ create branch → commit → push → open PR → CI runs → green ✓ → merg
 - [x] ESLint in CI
 - [x] Test coverage
 - [x] CI status badge
-- [ ] Lockfile, `npm ci` and dependency caching
-- [ ] Dockerfile and image build
-- [ ] Push image to GitHub Container Registry
-- [ ] Deploy automatically to Render (CD)
+- [x] Lockfile, `npm ci` and dependency caching
+- [x] Dockerfile and image build in CI
+- [x] Push image to GitHub Container Registry
+- [x] Deploy automatically to Render
+- [x] Verify an end-to-end change (edit code → merge → see it live)
+
+## Notes
+Check the **Actions** tab for run history and logs.
