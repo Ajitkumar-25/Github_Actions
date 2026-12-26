@@ -1,6 +1,6 @@
 # GitHub Actions Playground
 
-![CI](https://github.com/Ajitkumar-25/Github_Actions/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/Ajitkumar-25/Github_Actions/actions/workflows/pipeline.yml/badge.svg)
 
 A small Express.js API that I built to learn **CI/CD with GitHub Actions and Docker**.
 The app is intentionally simple so the focus stays on the pipeline.
