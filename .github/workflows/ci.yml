@@ -91,3 +91,11 @@ jobs:
             ghcr.io/ajitkumar-25/github-actions-playground:${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/Ajitkumar-25/Github_Actions
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render deploy
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: curl --fail -X POST "$RENDER_DEPLOY_HOOK"
